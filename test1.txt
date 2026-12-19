@@ -1,0 +1,1088 @@
+-- TP & Path Recorder Hub v2 (Lock/Unlock Menu - Style ImGui Dark-Blue - Delta X Compatible)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Xóa GUI cũ nếu đang tồn tại
+local GuiName = "TP_Hub_ImGuiStyle"
+local ParentUI = (gethui and gethui()) or CoreGui
+if ParentUI:FindFirstChild(GuiName) then
+    ParentUI[GuiName]:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = GuiName
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = ParentUI
+
+-- Bảng màu chuẩn theo ảnh mẫu
+local Colors = {
+    AccentBlue   = Color3.fromRGB(0, 175, 255),
+    BgMain       = Color3.fromRGB(20, 20, 22),
+    BgSection    = Color3.fromRGB(25, 25, 28),
+    BgControl    = Color3.fromRGB(36, 36, 40),
+    BgHeader     = Color3.fromRGB(28, 28, 32),
+    BorderDark   = Color3.fromRGB(58, 58, 64),
+    TextWhite    = Color3.fromRGB(235, 235, 240),
+    TextGray     = Color3.fromRGB(165, 165, 175),
+    DangerRed    = Color3.fromRGB(200, 55, 65),
+    ActiveGreen  = Color3.fromRGB(45, 195, 110),
+    WarnOrange   = Color3.fromRGB(240, 165, 40)
+}
+
+local function AddStroke(obj, color, thickness)
+    local s = Instance.new("UIStroke")
+    s.Color = color or Colors.BorderDark
+    s.Thickness = thickness or 1
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    s.Parent = obj
+    return s
+end
+
+-- ==========================================
+-- HIỆU ỨNG LỖI (GLITCH) 0.3S KHI TP
+-- ==========================================
+local GlitchEnabled = true
+
+local function PlayGlitchEffect()
+    if not GlitchEnabled then return end
+    task.spawn(function()
+        local GlitchFrame = Instance.new("Frame")
+        GlitchFrame.Name = "GlitchOverlay"
+        GlitchFrame.Size = UDim2.new(1, 0, 1, 0)
+        GlitchFrame.BackgroundTransparency = 1
+        GlitchFrame.ZIndex = 999
+        GlitchFrame.Parent = ScreenGui
+
+        local Camera = workspace.CurrentCamera
+        local OriginalFov = Camera and Camera.FieldOfView or 70
+        local startTime = tick()
+
+        while tick() - startTime < 0.3 do
+            for _, child in ipairs(GlitchFrame:GetChildren()) do
+                child:Destroy()
+            end
+
+            for i = 1, math.random(7, 12) do
+                local bar = Instance.new("Frame")
+                bar.BorderSizePixel = 0
+                bar.Size = UDim2.new(math.random(35, 100) / 100, 0, math.random(1, 4) / 100, 0)
+                bar.Position = UDim2.new(math.random(-10, 30) / 100, 0, math.random(0, 96) / 100, 0)
+                local barColors = {
+                    Color3.fromRGB(0, 175, 255),
+                    Color3.fromRGB(255, 0, 110),
+                    Color3.fromRGB(240, 240, 240),
+                    Color3.fromRGB(15, 15, 18)
+                }
+                bar.BackgroundColor3 = barColors[math.random(1, #barColors)]
+                bar.BackgroundTransparency = math.random(2, 6) / 10
+                bar.Parent = GlitchFrame
+            end
+
+            if Camera then
+                Camera.FieldOfView = OriginalFov + math.random(-5, 5)
+            end
+            RunService.RenderStepped:Wait()
+        end
+
+        if Camera then
+            Camera.FieldOfView = OriginalFov
+        end
+        GlitchFrame:Destroy()
+    end)
+end
+
+-- Hàm dịch chuyển tức thì (TP)
+local function TeleportTo(x, y, z)
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp and x and y and z then
+        PlayGlitchEffect()
+        hrp.AssemblyLinearVelocity = Vector3.zero
+        hrp.CFrame = CFrame.new(x, y, z)
+    end
+end
+
+-- ==========================================
+-- KHUNG MENU CHÍNH (VIỀN XANH NỀN ĐEN XÁM)
+-- ==========================================
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 460, 0, 315)
+MainFrame.Position = UDim2.new(0.5, -230, 0.5, -157)
+MainFrame.BackgroundColor3 = Colors.BgMain
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+AddStroke(MainFrame, Colors.AccentBlue, 2)
+
+-- Thanh tiêu đề trên cùng
+local TitleBar = Instance.new("Frame")
+TitleBar.Size = UDim2.new(1, 0, 0, 26)
+TitleBar.BackgroundColor3 = Colors.BgHeader
+TitleBar.BorderSizePixel = 0
+TitleBar.Parent = MainFrame
+AddStroke(TitleBar, Colors.BorderDark, 1)
+
+local TitleText = Instance.new("TextLabel")
+TitleText.Size = UDim2.new(1, -155, 1, 0)
+TitleText.Position = UDim2.new(0, 8, 0, 0)
+TitleText.BackgroundTransparency = 1
+TitleText.Text = "TP Hub | Teleport & Path"
+TitleText.TextColor3 = Colors.TextWhite
+TitleText.Font = Enum.Font.Code
+TitleText.TextSize = 13
+TitleText.TextXAlignment = Enum.TextXAlignment.Left
+TitleText.TextTruncate = Enum.TextTruncate.AtEnd
+TitleText.Parent = TitleBar
+
+-- Trạng thái khóa vị trí menu (Mặc định: Đang mở/Thả để người dùng kéo chỉnh vị trí ban đầu)
+local IsMenuLocked = false
+
+-- Nút Khóa Menu (LOCK)
+local LockMenuBtn = Instance.new("TextButton")
+LockMenuBtn.Name = "LockMenuBtn"
+LockMenuBtn.Size = UDim2.new(0, 44, 0, 18)
+LockMenuBtn.Position = UDim2.new(1, -142, 0.5, -9)
+LockMenuBtn.BackgroundColor3 = Colors.BgControl
+LockMenuBtn.Text = "KHOA"
+LockMenuBtn.TextColor3 = Colors.TextGray
+LockMenuBtn.Font = Enum.Font.Code
+LockMenuBtn.TextSize = 11
+LockMenuBtn.Parent = TitleBar
+local LockBtnStroke = AddStroke(LockMenuBtn, Colors.BorderDark, 1)
+
+-- Nút Thả Menu (THA - Mở khóa kéo thả)
+local UnlockMenuBtn = Instance.new("TextButton")
+UnlockMenuBtn.Name = "UnlockMenuBtn"
+UnlockMenuBtn.Size = UDim2.new(0, 42, 0, 18)
+UnlockMenuBtn.Position = UDim2.new(1, -95, 0.5, -9)
+UnlockMenuBtn.BackgroundColor3 = Colors.BgControl
+UnlockMenuBtn.Text = "THA"
+UnlockMenuBtn.TextColor3 = Colors.ActiveGreen
+UnlockMenuBtn.Font = Enum.Font.Code
+UnlockMenuBtn.TextSize = 11
+UnlockMenuBtn.Parent = TitleBar
+local UnlockBtnStroke = AddStroke(UnlockMenuBtn, Colors.ActiveGreen, 1)
+
+local function UpdateLockVisuals()
+    if IsMenuLocked then
+        LockMenuBtn.BackgroundColor3 = Colors.WarnOrange
+        LockMenuBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+        LockBtnStroke.Color = Colors.WarnOrange
+
+        UnlockMenuBtn.BackgroundColor3 = Colors.BgControl
+        UnlockMenuBtn.TextColor3 = Colors.TextGray
+        UnlockBtnStroke.Color = Colors.BorderDark
+    else
+        LockMenuBtn.BackgroundColor3 = Colors.BgControl
+        LockMenuBtn.TextColor3 = Colors.TextGray
+        LockBtnStroke.Color = Colors.BorderDark
+
+        UnlockMenuBtn.BackgroundColor3 = Colors.ActiveGreen
+        UnlockMenuBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+        UnlockBtnStroke.Color = Colors.ActiveGreen
+    end
+end
+UpdateLockVisuals()
+
+LockMenuBtn.MouseButton1Click:Connect(function()
+    IsMenuLocked = true
+    UpdateLockVisuals()
+end)
+
+UnlockMenuBtn.MouseButton1Click:Connect(function()
+    IsMenuLocked = false
+    UpdateLockVisuals()
+end)
+
+-- Nút Rút Gọn (-)
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.new(0, 22, 0, 18)
+MinBtn.Position = UDim2.new(1, -48, 0.5, -9)
+MinBtn.BackgroundColor3 = Colors.BgControl
+MinBtn.Text = "-"
+MinBtn.TextColor3 = Colors.TextWhite
+MinBtn.Font = Enum.Font.Code
+MinBtn.TextSize = 14
+MinBtn.Parent = TitleBar
+AddStroke(MinBtn, Colors.BorderDark, 1)
+
+-- Nút Xóa Hoàn Toàn (X)
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 22, 0, 18)
+CloseBtn.Position = UDim2.new(1, -24, 0.5, -9)
+CloseBtn.BackgroundColor3 = Colors.DangerRed
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Colors.TextWhite
+CloseBtn.Font = Enum.Font.Code
+CloseBtn.TextSize = 12
+CloseBtn.Parent = TitleBar
+AddStroke(CloseBtn, Colors.BorderDark, 1)
+
+-- Nút Mở Lại Khi Thu Gọn (Tách rời)
+local OpenIconBtn = Instance.new("TextButton")
+OpenIconBtn.Size = UDim2.new(0, 44, 0, 28)
+OpenIconBtn.Position = UDim2.new(0.05, 0, 0.18, 0)
+OpenIconBtn.BackgroundColor3 = Colors.BgMain
+OpenIconBtn.Text = "TP Hub"
+OpenIconBtn.TextColor3 = Colors.AccentBlue
+OpenIconBtn.Font = Enum.Font.Code
+OpenIconBtn.TextSize = 11
+OpenIconBtn.Visible = false
+OpenIconBtn.Active = true
+OpenIconBtn.Parent = ScreenGui
+AddStroke(OpenIconBtn, Colors.AccentBlue, 1.5)
+
+-- ==========================================
+-- THANH TAB CHUYỂN ĐỔI GIỮA TP VÀ GHI ĐƯỜNG ĐI (A---B)
+-- ==========================================
+local TabBar = Instance.new("Frame")
+TabBar.Size = UDim2.new(1, -12, 0, 24)
+TabBar.Position = UDim2.new(0, 6, 0, 31)
+TabBar.BackgroundTransparency = 1
+TabBar.Parent = MainFrame
+
+local TabLayout = Instance.new("UIListLayout")
+TabLayout.FillDirection = Enum.FillDirection.Horizontal
+TabLayout.Padding = UDim.new(0, 4)
+TabLayout.Parent = TabBar
+
+local TabNames = {"Teleport", "Path A---B"}
+local TabButtons = {}
+local TabPages = {}
+
+local ContentArea = Instance.new("Frame")
+ContentArea.Size = UDim2.new(1, -12, 1, -62)
+ContentArea.Position = UDim2.new(0, 6, 0, 58)
+ContentArea.BackgroundTransparency = 1
+ContentArea.Parent = MainFrame
+
+for idx, name in ipairs(TabNames) do
+    local tBtn = Instance.new("TextButton")
+    tBtn.Size = UDim2.new(0, 96, 1, 0)
+    tBtn.BackgroundColor3 = (idx == 1) and Colors.BgControl or Colors.BgHeader
+    tBtn.Text = name
+    tBtn.TextColor3 = (idx == 1) and Colors.AccentBlue or Colors.TextWhite
+    tBtn.Font = Enum.Font.Code
+    tBtn.TextSize = 12
+    tBtn.Parent = TabBar
+    AddStroke(tBtn, (idx == 1) and Colors.AccentBlue or Colors.BorderDark, 1)
+    TabButtons[name] = tBtn
+
+    local page = Instance.new("Frame")
+    page.Name = name .. "_Page"
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.Visible = (idx == 1)
+    page.Parent = ContentArea
+    TabPages[name] = page
+end
+
+-- ==========================================
+-- TAB 1: TELEPORT & SAVED WAYPOINTS
+-- ==========================================
+local TpPage = TabPages["Teleport"]
+
+local LeftColumn = Instance.new("Frame")
+LeftColumn.Size = UDim2.new(0.492, 0, 1, 0)
+LeftColumn.Position = UDim2.new(0, 0, 0, 0)
+LeftColumn.BackgroundColor3 = Colors.BgSection
+LeftColumn.BorderSizePixel = 0
+LeftColumn.Parent = TpPage
+AddStroke(LeftColumn, Colors.BorderDark, 1)
+
+local LeftTopAccent = Instance.new("Frame")
+LeftTopAccent.Size = UDim2.new(1, 0, 0, 2)
+LeftTopAccent.BackgroundColor3 = Colors.AccentBlue
+LeftTopAccent.BorderSizePixel = 0
+LeftTopAccent.Parent = LeftColumn
+
+local LeftHeader = Instance.new("TextLabel")
+LeftHeader.Size = UDim2.new(1, -12, 0, 20)
+LeftHeader.Position = UDim2.new(0, 6, 0, 3)
+LeftHeader.BackgroundTransparency = 1
+LeftHeader.Text = "Current & Custom TP"
+LeftHeader.TextColor3 = Colors.TextWhite
+LeftHeader.Font = Enum.Font.Code
+LeftHeader.TextSize = 12
+LeftHeader.TextXAlignment = Enum.TextXAlignment.Left
+LeftHeader.Parent = LeftColumn
+
+local PosBox = Instance.new("Frame")
+PosBox.Size = UDim2.new(1, -12, 0, 56)
+PosBox.Position = UDim2.new(0, 6, 0, 26)
+PosBox.BackgroundColor3 = Colors.BgControl
+PosBox.BorderSizePixel = 0
+PosBox.Parent = LeftColumn
+AddStroke(PosBox, Colors.BorderDark, 1)
+
+local CoordLabel = Instance.new("TextLabel")
+CoordLabel.Size = UDim2.new(1, -10, 1, -4)
+CoordLabel.Position = UDim2.new(0, 6, 0, 2)
+CoordLabel.BackgroundTransparency = 1
+CoordLabel.Text = "X: 0.0\nY: 0.0\nZ: 0.0"
+CoordLabel.TextColor3 = Colors.AccentBlue
+CoordLabel.Font = Enum.Font.Code
+CoordLabel.TextSize = 12
+CoordLabel.TextXAlignment = Enum.TextXAlignment.Left
+CoordLabel.TextYAlignment = Enum.TextYAlignment.Center
+CoordLabel.Parent = PosBox
+
+local GetPosBtn = Instance.new("TextButton")
+GetPosBtn.Size = UDim2.new(1, -12, 0, 22)
+GetPosBtn.Position = UDim2.new(0, 6, 0, 88)
+GetPosBtn.BackgroundColor3 = Colors.BgControl
+GetPosBtn.Text = "Copy Current Position"
+GetPosBtn.TextColor3 = Colors.TextWhite
+GetPosBtn.Font = Enum.Font.Code
+GetPosBtn.TextSize = 11
+GetPosBtn.Parent = LeftColumn
+AddStroke(GetPosBtn, Colors.BorderDark, 1)
+
+local function CreateCoordInput(labelStr, yPos)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0, 22, 0, 22)
+    lbl.Position = UDim2.new(0, 6, 0, yPos)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = labelStr
+    lbl.TextColor3 = Colors.TextGray
+    lbl.Font = Enum.Font.Code
+    lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Parent = LeftColumn
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -34, 0, 22)
+    box.Position = UDim2.new(0, 28, 0, yPos)
+    box.BackgroundColor3 = Colors.BgControl
+    box.PlaceholderText = "Nhap toa do " .. labelStr
+    box.Text = ""
+    box.TextColor3 = Colors.TextWhite
+    box.PlaceholderColor3 = Colors.TextGray
+    box.Font = Enum.Font.Code
+    box.TextSize = 11
+    box.ClearTextOnFocus = false
+    box.Parent = LeftColumn
+    AddStroke(box, Colors.BorderDark, 1)
+    return box
+end
+
+local InputX = CreateCoordInput("X:", 116)
+local InputY = CreateCoordInput("Y:", 142)
+local InputZ = CreateCoordInput("Z:", 168)
+
+local GlitchToggleBtn = Instance.new("TextButton")
+GlitchToggleBtn.Size = UDim2.new(1, -12, 0, 20)
+GlitchToggleBtn.Position = UDim2.new(0, 6, 0, 195)
+GlitchToggleBtn.BackgroundTransparency = 1
+GlitchToggleBtn.Text = "[X] Glitch Effect (0.3s)"
+GlitchToggleBtn.TextColor3 = Colors.AccentBlue
+GlitchToggleBtn.Font = Enum.Font.Code
+GlitchToggleBtn.TextSize = 11
+GlitchToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
+GlitchToggleBtn.Parent = LeftColumn
+
+GlitchToggleBtn.MouseButton1Click:Connect(function()
+    GlitchEnabled = not GlitchEnabled
+    GlitchToggleBtn.Text = GlitchEnabled and "[X] Glitch Effect (0.3s)" or "[ ] Glitch Effect (0.3s)"
+    GlitchToggleBtn.TextColor3 = GlitchEnabled and Colors.AccentBlue or Colors.TextGray
+end)
+
+local ExecuteTpBtn = Instance.new("TextButton")
+ExecuteTpBtn.Size = UDim2.new(1, -12, 0, 26)
+ExecuteTpBtn.Position = UDim2.new(0, 6, 1, -32)
+ExecuteTpBtn.BackgroundColor3 = Colors.AccentBlue
+ExecuteTpBtn.Text = "TELEPORT TO X Y Z"
+ExecuteTpBtn.TextColor3 = Color3.fromRGB(10, 12, 16)
+ExecuteTpBtn.Font = Enum.Font.Code
+ExecuteTpBtn.TextSize = 12
+ExecuteTpBtn.Parent = LeftColumn
+AddStroke(ExecuteTpBtn, Colors.BorderDark, 1)
+
+-- Cột phải Tab 1: Saved Waypoints
+local RightColumn = Instance.new("Frame")
+RightColumn.Size = UDim2.new(0.492, 0, 1, 0)
+RightColumn.Position = UDim2.new(0.508, 0, 0, 0)
+RightColumn.BackgroundColor3 = Colors.BgSection
+RightColumn.BorderSizePixel = 0
+RightColumn.Parent = TpPage
+AddStroke(RightColumn, Colors.BorderDark, 1)
+
+local RightTopAccent = Instance.new("Frame")
+RightTopAccent.Size = UDim2.new(1, 0, 0, 2)
+RightTopAccent.BackgroundColor3 = Colors.AccentBlue
+RightTopAccent.BorderSizePixel = 0
+RightTopAccent.Parent = RightColumn
+
+local RightHeader = Instance.new("TextLabel")
+RightHeader.Size = UDim2.new(1, -12, 0, 20)
+RightHeader.Position = UDim2.new(0, 6, 0, 3)
+RightHeader.BackgroundTransparency = 1
+RightHeader.Text = "Saved Waypoints"
+RightHeader.TextColor3 = Colors.TextWhite
+RightHeader.Font = Enum.Font.Code
+RightHeader.TextSize = 12
+RightHeader.TextXAlignment = Enum.TextXAlignment.Left
+RightHeader.Parent = RightColumn
+
+local SaveNameBox = Instance.new("TextBox")
+SaveNameBox.Size = UDim2.new(1, -12, 0, 22)
+SaveNameBox.Position = UDim2.new(0, 6, 0, 26)
+SaveNameBox.BackgroundColor3 = Colors.BgControl
+SaveNameBox.PlaceholderText = "Dat ten toa do luu..."
+SaveNameBox.Text = ""
+SaveNameBox.TextColor3 = Colors.TextWhite
+SaveNameBox.PlaceholderColor3 = Colors.TextGray
+SaveNameBox.Font = Enum.Font.Code
+SaveNameBox.TextSize = 11
+SaveNameBox.Parent = RightColumn
+AddStroke(SaveNameBox, Colors.BorderDark, 1)
+
+local SavePosBtn = Instance.new("TextButton")
+SavePosBtn.Size = UDim2.new(1, -12, 0, 22)
+SavePosBtn.Position = UDim2.new(0, 6, 0, 52)
+SavePosBtn.BackgroundColor3 = Colors.BgControl
+SavePosBtn.Text = "+ Save Current Position"
+SavePosBtn.TextColor3 = Colors.AccentBlue
+SavePosBtn.Font = Enum.Font.Code
+SavePosBtn.TextSize = 11
+SavePosBtn.Parent = RightColumn
+AddStroke(SavePosBtn, Colors.AccentBlue, 1)
+
+local SavedScroll = Instance.new("ScrollingFrame")
+SavedScroll.Size = UDim2.new(1, -12, 1, -86)
+SavedScroll.Position = UDim2.new(0, 6, 0, 80)
+SavedScroll.BackgroundColor3 = Colors.BgMain
+SavedScroll.BorderSizePixel = 0
+SavedScroll.ScrollBarThickness = 3
+SavedScroll.ScrollBarImageColor3 = Colors.AccentBlue
+SavedScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+SavedScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SavedScroll.Parent = RightColumn
+AddStroke(SavedScroll, Colors.BorderDark, 1)
+
+local ScrollLayout = Instance.new("UIListLayout")
+ScrollLayout.Padding = UDim.new(0, 4)
+ScrollLayout.SortOrder = Enum.SortOrder.LayoutOrder
+ScrollLayout.Parent = SavedScroll
+
+local ScrollPad = Instance.new("UIPadding")
+ScrollPad.PaddingTop = UDim.new(0, 4)
+ScrollPad.PaddingBottom = UDim.new(0, 4)
+ScrollPad.PaddingLeft = UDim.new(0, 4)
+ScrollPad.PaddingRight = UDim.new(0, 4)
+ScrollPad.Parent = SavedScroll
+
+-- ==========================================
+-- TAB 2: GHI & LẶP LẠI HÀNH ĐỘNG ĐƯỜNG ĐI (A---B)
+-- ==========================================
+local PathPage = TabPages["Path A---B"]
+
+local PathLeft = Instance.new("Frame")
+PathLeft.Size = UDim2.new(0.492, 0, 1, 0)
+PathLeft.Position = UDim2.new(0, 0, 0, 0)
+PathLeft.BackgroundColor3 = Colors.BgSection
+PathLeft.BorderSizePixel = 0
+PathLeft.Parent = PathPage
+AddStroke(PathLeft, Colors.BorderDark, 1)
+
+local PathLeftAccent = Instance.new("Frame")
+PathLeftAccent.Size = UDim2.new(1, 0, 0, 2)
+PathLeftAccent.BackgroundColor3 = Colors.AccentBlue
+PathLeftAccent.BorderSizePixel = 0
+PathLeftAccent.Parent = PathLeft
+
+local PathLeftHeader = Instance.new("TextLabel")
+PathLeftHeader.Size = UDim2.new(1, -12, 0, 20)
+PathLeftHeader.Position = UDim2.new(0, 6, 0, 3)
+PathLeftHeader.BackgroundTransparency = 1
+PathLeftHeader.Text = "Path Recorder (A --- B)"
+PathLeftHeader.TextColor3 = Colors.TextWhite
+PathLeftHeader.Font = Enum.Font.Code
+PathLeftHeader.TextSize = 12
+PathLeftHeader.TextXAlignment = Enum.TextXAlignment.Left
+PathLeftHeader.Parent = PathLeft
+
+local PathStatusBox = Instance.new("Frame")
+PathStatusBox.Size = UDim2.new(1, -12, 0, 52)
+PathStatusBox.Position = UDim2.new(0, 6, 0, 26)
+PathStatusBox.BackgroundColor3 = Colors.BgControl
+PathStatusBox.BorderSizePixel = 0
+PathStatusBox.Parent = PathLeft
+AddStroke(PathStatusBox, Colors.BorderDark, 1)
+
+local PathStatusLabel = Instance.new("TextLabel")
+PathStatusLabel.Size = UDim2.new(1, -10, 1, -4)
+PathStatusLabel.Position = UDim2.new(0, 6, 0, 2)
+PathStatusLabel.BackgroundTransparency = 1
+PathStatusLabel.Text = "Trang thai: Cho lenh\nDiem da ghi: 0 moc\nThoi luong: 0.0s"
+PathStatusLabel.TextColor3 = Colors.TextGray
+PathStatusLabel.Font = Enum.Font.Code
+PathStatusLabel.TextSize = 11
+PathStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+PathStatusLabel.Parent = PathStatusBox
+
+local RecordToggleBtn = Instance.new("TextButton")
+RecordToggleBtn.Size = UDim2.new(1, -12, 0, 24)
+RecordToggleBtn.Position = UDim2.new(0, 6, 0, 84)
+RecordToggleBtn.BackgroundColor3 = Colors.BgControl
+RecordToggleBtn.Text = "[REC] Bat dau ghi duong di"
+RecordToggleBtn.TextColor3 = Colors.AccentBlue
+RecordToggleBtn.Font = Enum.Font.Code
+RecordToggleBtn.TextSize = 11
+RecordToggleBtn.Parent = PathLeft
+AddStroke(RecordToggleBtn, Colors.AccentBlue, 1)
+
+local ReplayMode = "Smooth"
+local ModeSwitchBtn = Instance.new("TextButton")
+ModeSwitchBtn.Size = UDim2.new(1, -12, 0, 22)
+ModeSwitchBtn.Position = UDim2.new(0, 6, 0, 114)
+ModeSwitchBtn.BackgroundColor3 = Colors.BgControl
+ModeSwitchBtn.Text = "Che do: Luot lien tuc (A---B)"
+ModeSwitchBtn.TextColor3 = Colors.TextWhite
+ModeSwitchBtn.Font = Enum.Font.Code
+ModeSwitchBtn.TextSize = 11
+ModeSwitchBtn.Parent = PathLeft
+AddStroke(ModeSwitchBtn, Colors.BorderDark, 1)
+
+local SpeedOptions = {1, 1.5, 2, 3, 0.5}
+local SpeedIdx = 1
+local ReplaySpeed = 1
+
+local SpeedBtn = Instance.new("TextButton")
+SpeedBtn.Size = UDim2.new(1, -12, 0, 22)
+SpeedBtn.Position = UDim2.new(0, 6, 0, 141)
+SpeedBtn.BackgroundColor3 = Colors.BgControl
+SpeedBtn.Text = "Toc do phat lai: 1.0x"
+SpeedBtn.TextColor3 = Colors.TextWhite
+SpeedBtn.Font = Enum.Font.Code
+SpeedBtn.TextSize = 11
+SpeedBtn.Parent = PathLeft
+AddStroke(SpeedBtn, Colors.BorderDark, 1)
+
+local LoopPathEnabled = false
+local LoopPathBtn = Instance.new("TextButton")
+LoopPathBtn.Size = UDim2.new(1, -12, 0, 20)
+LoopPathBtn.Position = UDim2.new(0, 6, 0, 168)
+LoopPathBtn.BackgroundTransparency = 1
+LoopPathBtn.Text = "[ ] Lap lai lien tuc (Loop)"
+LoopPathBtn.TextColor3 = Colors.TextGray
+LoopPathBtn.Font = Enum.Font.Code
+LoopPathBtn.TextSize = 11
+LoopPathBtn.TextXAlignment = Enum.TextXAlignment.Left
+LoopPathBtn.Parent = PathLeft
+
+LoopPathBtn.MouseButton1Click:Connect(function()
+    LoopPathEnabled = not LoopPathEnabled
+    LoopPathBtn.Text = LoopPathEnabled and "[X] Lap lai lien tuc (Loop)" or "[ ] Lap lai lien tuc (Loop)"
+    LoopPathBtn.TextColor3 = LoopPathEnabled and Colors.AccentBlue or Colors.TextGray
+end)
+
+local PlayCurrentPathBtn = Instance.new("TextButton")
+PlayCurrentPathBtn.Size = UDim2.new(1, -12, 0, 26)
+PlayCurrentPathBtn.Position = UDim2.new(0, 6, 1, -32)
+PlayCurrentPathBtn.BackgroundColor3 = Colors.AccentBlue
+PlayCurrentPathBtn.Text = "CHAY LAI DUONG VUA GHI"
+PlayCurrentPathBtn.TextColor3 = Color3.fromRGB(10, 12, 16)
+PlayCurrentPathBtn.Font = Enum.Font.Code
+PlayCurrentPathBtn.TextSize = 11
+PlayCurrentPathBtn.Parent = PathLeft
+AddStroke(PlayCurrentPathBtn, Colors.BorderDark, 1)
+
+local PathRight = Instance.new("Frame")
+PathRight.Size = UDim2.new(0.492, 0, 1, 0)
+PathRight.Position = UDim2.new(0.508, 0, 0, 0)
+PathRight.BackgroundColor3 = Colors.BgSection
+PathRight.BorderSizePixel = 0
+PathRight.Parent = PathPage
+AddStroke(PathRight, Colors.BorderDark, 1)
+
+local PathRightAccent = Instance.new("Frame")
+PathRightAccent.Size = UDim2.new(1, 0, 0, 2)
+PathRightAccent.BackgroundColor3 = Colors.AccentBlue
+PathRightAccent.BorderSizePixel = 0
+PathRightAccent.Parent = PathRight
+
+local PathRightHeader = Instance.new("TextLabel")
+PathRightHeader.Size = UDim2.new(1, -12, 0, 20)
+PathRightHeader.Position = UDim2.new(0, 6, 0, 3)
+PathRightHeader.BackgroundTransparency = 1
+PathRightHeader.Text = "Saved Routes (A---B)"
+PathRightHeader.TextColor3 = Colors.TextWhite
+PathRightHeader.Font = Enum.Font.Code
+PathRightHeader.TextSize = 12
+PathRightHeader.TextXAlignment = Enum.TextXAlignment.Left
+PathRightHeader.Parent = PathRight
+
+local PathNameBox = Instance.new("TextBox")
+PathNameBox.Size = UDim2.new(1, -12, 0, 22)
+PathNameBox.Position = UDim2.new(0, 6, 0, 26)
+PathNameBox.BackgroundColor3 = Colors.BgControl
+PathNameBox.PlaceholderText = "Dat ten tuyen duong A---B..."
+PathNameBox.Text = ""
+PathNameBox.TextColor3 = Colors.TextWhite
+PathNameBox.PlaceholderColor3 = Colors.TextGray
+PathNameBox.Font = Enum.Font.Code
+PathNameBox.TextSize = 11
+PathNameBox.Parent = PathRight
+AddStroke(PathNameBox, Colors.BorderDark, 1)
+
+local SavePathBtn = Instance.new("TextButton")
+SavePathBtn.Size = UDim2.new(1, -12, 0, 22)
+SavePathBtn.Position = UDim2.new(0, 6, 0, 52)
+SavePathBtn.BackgroundColor3 = Colors.BgControl
+SavePathBtn.Text = "+ Save Recorded Route"
+SavePathBtn.TextColor3 = Colors.AccentBlue
+SavePathBtn.Font = Enum.Font.Code
+SavePathBtn.TextSize = 11
+SavePathBtn.Parent = PathRight
+AddStroke(SavePathBtn, Colors.AccentBlue, 1)
+
+local SavedPathsScroll = Instance.new("ScrollingFrame")
+SavedPathsScroll.Size = UDim2.new(1, -12, 1, -86)
+SavedPathsScroll.Position = UDim2.new(0, 6, 0, 80)
+SavedPathsScroll.BackgroundColor3 = Colors.BgMain
+SavedPathsScroll.BorderSizePixel = 0
+SavedPathsScroll.ScrollBarThickness = 3
+SavedPathsScroll.ScrollBarImageColor3 = Colors.AccentBlue
+SavedPathsScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+SavedPathsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SavedPathsScroll.Parent = PathRight
+AddStroke(SavedPathsScroll, Colors.BorderDark, 1)
+
+local PathScrollLayout = Instance.new("UIListLayout")
+PathScrollLayout.Padding = UDim.new(0, 4)
+PathScrollLayout.SortOrder = Enum.SortOrder.LayoutOrder
+PathScrollLayout.Parent = SavedPathsScroll
+
+local PathScrollPad = Instance.new("UIPadding")
+PathScrollPad.PaddingTop = UDim.new(0, 4)
+PathScrollPad.PaddingBottom = UDim.new(0, 4)
+PathScrollPad.PaddingLeft = UDim.new(0, 4)
+PathScrollPad.PaddingRight = UDim.new(0, 4)
+PathScrollPad.Parent = SavedPathsScroll
+
+-- ==========================================
+-- LOGIC GHI & PHÁT LẠI HÀNH TRÌNH (A --- B)
+-- ==========================================
+local IsRecording = false
+local IsPlayingPath = false
+local CurrentRecordedFrames = {}
+local RecordStartTime = 0
+local RecordConn = nil
+
+local function StopRecording()
+    IsRecording = false
+    if RecordConn then
+        RecordConn:Disconnect()
+        RecordConn = nil
+    end
+    RecordToggleBtn.Text = "[REC] Bat dau ghi duong di"
+    RecordToggleBtn.TextColor3 = Colors.AccentBlue
+    local stroke = RecordToggleBtn:FindFirstChildOfClass("UIStroke")
+    if stroke then stroke.Color = Colors.AccentBlue end
+
+    local totalTime = (#CurrentRecordedFrames > 0) and CurrentRecordedFrames[#CurrentRecordedFrames].t or 0
+    PathStatusLabel.Text = string.format("Trang thai: Da dung ghi\nDiem da ghi: %d moc\nThoi luong: %.1fs", #CurrentRecordedFrames, totalTime)
+    PathStatusLabel.TextColor3 = Colors.TextWhite
+end
+
+local function StartRecording()
+    if IsPlayingPath then return end
+    CurrentRecordedFrames = {}
+    IsRecording = true
+    RecordStartTime = tick()
+
+    RecordToggleBtn.Text = "[STOP] Dang ghi... Bam de dung"
+    RecordToggleBtn.TextColor3 = Colors.DangerRed
+    local stroke = RecordToggleBtn:FindFirstChildOfClass("UIStroke")
+    if stroke then stroke.Color = Colors.DangerRed end
+
+    local lastRecordTick = 0
+    RecordConn = RunService.Heartbeat:Connect(function()
+        if not IsRecording then return end
+        local now = tick()
+        if now - lastRecordTick >= 0.04 then
+            lastRecordTick = now
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hrp then
+                table.insert(CurrentRecordedFrames, {
+                    cf = hrp.CFrame,
+                    pos = hrp.Position,
+                    t = now - RecordStartTime,
+                    jump = hum and (hum:GetState() == Enum.HumanoidStateType.Jumping) or false
+                })
+                PathStatusLabel.Text = string.format("Trang thai: DANG GHI (A---B)\nDiem da ghi: %d moc\nThoi luong: %.1fs", #CurrentRecordedFrames, now - RecordStartTime)
+                PathStatusLabel.TextColor3 = Colors.DangerRed
+            end
+        end
+    end)
+end
+
+RecordToggleBtn.MouseButton1Click:Connect(function()
+    if IsRecording then
+        StopRecording()
+    else
+        StartRecording()
+    end
+end)
+
+ModeSwitchBtn.MouseButton1Click:Connect(function()
+    if ReplayMode == "Smooth" then
+        ReplayMode = "Walk"
+        ModeSwitchBtn.Text = "Che do: Nhan vat chay bo"
+    else
+        ReplayMode = "Smooth"
+        ModeSwitchBtn.Text = "Che do: Luot lien tuc (A---B)"
+    end
+end)
+
+SpeedBtn.MouseButton1Click:Connect(function()
+    SpeedIdx = (SpeedIdx % #SpeedOptions) + 1
+    ReplaySpeed = SpeedOptions[SpeedIdx]
+    SpeedBtn.Text = string.format("Toc do phat lai: %.1fx", ReplaySpeed)
+end)
+
+local function PlayPathSequence(frames)
+    if IsRecording then StopRecording() end
+    if IsPlayingPath then
+        IsPlayingPath = false
+        PlayCurrentPathBtn.Text = "CHAY LAI DUONG VUA GHI"
+        PlayCurrentPathBtn.BackgroundColor3 = Colors.AccentBlue
+        return
+    end
+    if not frames or #frames < 2 then return end
+
+    IsPlayingPath = true
+    PlayCurrentPathBtn.Text = "DUNG CHAY LAI (STOP)"
+    PlayCurrentPathBtn.BackgroundColor3 = Colors.DangerRed
+
+    task.spawn(function()
+        repeat
+            local char = LocalPlayer.Character
+            local hrp = char and char:FindFirstChild("HumanoidRootPart")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if not hrp then break end
+
+            PathStatusLabel.TextColor3 = Colors.ActiveGreen
+
+            if ReplayMode == "Smooth" then
+                local playStart = tick()
+                local totalDuration = frames[#frames].t
+                local idx = 1
+
+                while IsPlayingPath and idx < #frames do
+                    local elapsed = (tick() - playStart) * ReplaySpeed
+                    while idx < #frames - 1 and frames[idx + 1].t <= elapsed do
+                        idx += 1
+                    end
+
+                    local f1 = frames[idx]
+                    local f2 = frames[idx + 1]
+                    local segDuration = math.max(f2.t - f1.t, 0.001)
+                    local alpha = math.clamp((elapsed - f1.t) / segDuration, 0, 1)
+
+                    char = LocalPlayer.Character
+                    hrp = char and char:FindFirstChild("HumanoidRootPart")
+                    if not hrp then break end
+
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    hrp.CFrame = f1.cf:Lerp(f2.cf, alpha)
+
+                    PathStatusLabel.Text = string.format("Trang thai: DANG DI A---B\nTien do: %d%%\nToc do: %.1fx", math.floor(math.clamp(elapsed / math.max(totalDuration, 0.1), 0, 1) * 100), ReplaySpeed)
+
+                    if elapsed >= totalDuration then
+                        hrp.CFrame = frames[#frames].cf
+                        break
+                    end
+                    RunService.RenderStepped:Wait()
+                end
+            else
+                for i = 1, #frames do
+                    if not IsPlayingPath then break end
+                    char = LocalPlayer.Character
+                    hrp = char and char:FindFirstChild("HumanoidRootPart")
+                    hum = char and char:FindFirstChildOfClass("Humanoid")
+                    if not hrp or not hum then break end
+
+                    local targetFrame = frames[i]
+                    if targetFrame.jump then
+                        hum.Jump = true
+                    end
+                    hum:MoveTo(targetFrame.pos)
+
+                    PathStatusLabel.Text = string.format("Trang thai: CHAY BO A---B\nMoc: %d / %d\nToc do: %.1fx", i, #frames, ReplaySpeed)
+
+                    local stepTimeout = tick()
+                    while IsPlayingPath and (hrp.Position - targetFrame.pos).Magnitude > 3.5 do
+                        if tick() - stepTimeout > 1.5 then break end
+                        RunService.Heartbeat:Wait()
+                    end
+                end
+            end
+
+            if LoopPathEnabled and IsPlayingPath then
+                task.wait(0.2)
+            end
+        until not LoopPathEnabled or not IsPlayingPath
+
+        IsPlayingPath = false
+        PlayCurrentPathBtn.Text = "CHAY LAI DUONG VUA GHI"
+        PlayCurrentPathBtn.BackgroundColor3 = Colors.AccentBlue
+        PathStatusLabel.Text = string.format("Trang thai: Hoan thanh A---B\nDiem da ghi: %d moc\nThoi luong: %.1fs", #frames, frames[#frames].t)
+        PathStatusLabel.TextColor3 = Colors.TextWhite
+    end)
+end
+
+PlayCurrentPathBtn.MouseButton1Click:Connect(function()
+    PlayPathSequence(CurrentRecordedFrames)
+end)
+
+local SavedRouteCount = 0
+local function CreateSavedRouteItem(routeName, framesCopy)
+    SavedRouteCount += 1
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 32)
+    row.BackgroundColor3 = Colors.BgControl
+    row.BorderSizePixel = 0
+    row.Parent = SavedPathsScroll
+    AddStroke(row, Colors.BorderDark, 1)
+
+    local duration = framesCopy[#framesCopy].t
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -68, 1, 0)
+    lbl.Position = UDim2.new(0, 5, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = string.format("%s\n%d moc | %.1fs", routeName, #framesCopy, duration)
+    lbl.TextColor3 = Colors.TextWhite
+    lbl.Font = Enum.Font.Code
+    lbl.TextSize = 10
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = row
+
+    local playBtn = Instance.new("TextButton")
+    playBtn.Size = UDim2.new(0, 36, 0, 20)
+    playBtn.Position = UDim2.new(1, -60, 0.5, -10)
+    playBtn.BackgroundColor3 = Colors.ActiveGreen
+    playBtn.Text = "RUN"
+    playBtn.TextColor3 = Color3.fromRGB(10, 12, 16)
+    playBtn.Font = Enum.Font.Code
+    playBtn.TextSize = 11
+    playBtn.Parent = row
+
+    playBtn.MouseButton1Click:Connect(function()
+        PlayPathSequence(framesCopy)
+    end)
+
+    local delBtn = Instance.new("TextButton")
+    delBtn.Size = UDim2.new(0, 18, 0, 20)
+    delBtn.Position = UDim2.new(1, -21, 0.5, -10)
+    delBtn.BackgroundColor3 = Colors.DangerRed
+    delBtn.Text = "X"
+    delBtn.TextColor3 = Colors.TextWhite
+    delBtn.Font = Enum.Font.Code
+    delBtn.TextSize = 11
+    delBtn.Parent = row
+
+    delBtn.MouseButton1Click:Connect(function()
+        row:Destroy()
+    end)
+end
+
+SavePathBtn.MouseButton1Click:Connect(function()
+    if IsRecording then StopRecording() end
+    if #CurrentRecordedFrames < 2 then return end
+
+    local name = PathNameBox.Text
+    if name == "" or name:match("^%s*$") then
+        name = "Route A-B #" .. tostring(SavedRouteCount + 1)
+    end
+
+    local copy = {}
+    for i, f in ipairs(CurrentRecordedFrames) do
+        copy[i] = {cf = f.cf, pos = f.pos, t = f.t, jump = f.jump}
+    end
+
+    CreateSavedRouteItem(name, copy)
+    PathNameBox.Text = ""
+end)
+
+-- ==========================================
+-- XỬ LÝ KÉO THẢ CÓ KIỂM TRA KHÓA / THẢ MENU
+-- ==========================================
+local function MakeDraggable(handle, target, checkLock)
+    local dragging, dragInput, dragStart, startPos
+    handle.InputBegan:Connect(function(input)
+        if checkLock and IsMenuLocked then return end
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = target.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
+    end)
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if checkLock and IsMenuLocked then
+            dragging = false
+            return
+        end
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+MakeDraggable(TitleBar, MainFrame, true)
+MakeDraggable(OpenIconBtn, OpenIconBtn, true)
+
+local RenderConn
+RenderConn = RunService.RenderStepped:Connect(function()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local p = hrp.Position
+        CoordLabel.Text = string.format("X: %.1f\nY: %.1f\nZ: %.1f", p.X, p.Y, p.Z)
+    else
+        CoordLabel.Text = "X: --\nY: --\nZ: --"
+    end
+end)
+
+GetPosBtn.MouseButton1Click:Connect(function()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local p = hrp.Position
+        InputX.Text = string.format("%.1f", p.X)
+        InputY.Text = string.format("%.1f", p.Y)
+        InputZ.Text = string.format("%.1f", p.Z)
+    end
+end)
+
+ExecuteTpBtn.MouseButton1Click:Connect(function()
+    local x = tonumber(InputX.Text)
+    local y = tonumber(InputY.Text)
+    local z = tonumber(InputZ.Text)
+    if x and y and z then
+        TeleportTo(x, y, z)
+    end
+end)
+
+local WaypointCounter = 0
+local function CreateWaypointItem(wpName, x, y, z)
+    WaypointCounter += 1
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 32)
+    row.BackgroundColor3 = Colors.BgControl
+    row.BorderSizePixel = 0
+    row.Parent = SavedScroll
+    AddStroke(row, Colors.BorderDark, 1)
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -66, 1, 0)
+    lbl.Position = UDim2.new(0, 5, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = string.format("%s\n%.0f, %.0f, %.0f", wpName, x, y, z)
+    lbl.TextColor3 = Colors.TextWhite
+    lbl.Font = Enum.Font.Code
+    lbl.TextSize = 10
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = row
+
+    local tpBtn = Instance.new("TextButton")
+    tpBtn.Size = UDim2.new(0, 34, 0, 20)
+    tpBtn.Position = UDim2.new(1, -58, 0.5, -10)
+    tpBtn.BackgroundColor3 = Colors.AccentBlue
+    tpBtn.Text = "TP"
+    tpBtn.TextColor3 = Color3.fromRGB(10, 12, 16)
+    tpBtn.Font = Enum.Font.Code
+    tpBtn.TextSize = 11
+    tpBtn.Parent = row
+
+    tpBtn.MouseButton1Click:Connect(function()
+        TeleportTo(x, y, z)
+    end)
+
+    local delBtn = Instance.new("TextButton")
+    delBtn.Size = UDim2.new(0, 18, 0, 20)
+    delBtn.Position = UDim2.new(1, -21, 0.5, -10)
+    delBtn.BackgroundColor3 = Colors.DangerRed
+    delBtn.Text = "X"
+    delBtn.TextColor3 = Colors.TextWhite
+    delBtn.Font = Enum.Font.Code
+    delBtn.TextSize = 11
+    delBtn.Parent = row
+
+    delBtn.MouseButton1Click:Connect(function()
+        row:Destroy()
+    end)
+end
+
+SavePosBtn.MouseButton1Click:Connect(function()
+    local char = LocalPlayer.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local p = hrp.Position
+        local name = SaveNameBox.Text
+        if name == "" or name:match("^%s*$") then
+            name = "Point #" .. tostring(WaypointCounter + 1)
+        end
+        CreateWaypointItem(name, p.X, p.Y, p.Z)
+        SaveNameBox.Text = ""
+    end
+end)
+
+for tabName, btn in pairs(TabButtons) do
+    btn.MouseButton1Click:Connect(function()
+        for otherName, otherBtn in pairs(TabButtons) do
+            local active = (otherName == tabName)
+            otherBtn.BackgroundColor3 = active and Colors.BgControl or Colors.BgHeader
+            otherBtn.TextColor3 = active and Colors.AccentBlue or Colors.TextWhite
+            local stroke = otherBtn:FindFirstChildOfClass("UIStroke")
+            if stroke then
+                stroke.Color = active and Colors.AccentBlue or Colors.BorderDark
+            end
+            TabPages[otherName].Visible = active
+        end
+    end)
+end
+
+MinBtn.MouseButton1Click:Connect(function()
+    MainFrame.Visible = false
+    OpenIconBtn.Visible = true
+end)
+
+OpenIconBtn.MouseButton1Click:Connect(function()
+    OpenIconBtn.Visible = false
+    MainFrame.Visible = true
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    IsRecording = false
+    IsPlayingPath = false
+    if RecordConn then
+        RecordConn:Disconnect()
+    end
+    if RenderConn then
+        RenderConn:Disconnect()
+    end
+    ScreenGui:Destroy()
+end)
